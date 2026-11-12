@@ -1,5 +1,6 @@
 import numpy as np
-from scipy import odeint
+from scipy.integrate import odeint
+from joblib import Parallel, delayed
 from math import sqrt, exp, pi
 
 k_b = 1.380649*10**(-23)
@@ -144,3 +145,149 @@ class EDOSimulator:
         else :
             sigma = -self.j_off*self.Cn_vector[n-1]
         return sigma
+    
+    def calc_speed(self, n:int):
+        """Given of given size of polymer, compute the
+        speed at wich the normalized concentration of
+        this polymer is varying.
+
+        Args:
+            n (int): size of the polymer considered.
+
+        Returns:
+            float: speed of variation (or str: error mes-
+            sage if the diffusion mode is not known).
+        """
+        #term accounting for the external flux
+        sigma = self.calc_external_flux_term(n=n)
+        creation_from_smaller_units = 0
+        creation_from_bigger_units = 0
+        #if the diffusion constant is a constant of the
+        #size of each polymer, we first load the fusion
+        #cinetic constant in order to save calculation cost
+        if self.diffusion_mode == "universal_cst" :
+            k_fus = self.get_fusion_cinetic_cst(m=0, n=0)
+            #term accounting for the creation from smaller
+            # smaller units
+            for i in range(n):
+                k_scis1 = self.get_scission_cinetic_cst(
+                    m = i,
+                    n = n)
+                fus_term1 = k_fus*self.Cn_vector[n-i]*self.Cn_vector[i]
+                scis_term1 = k_scis1*self.Cn_vector[n]
+                creation_from_smaller_units += (fus_term1 - scis_term1)
+            creation_from_smaller_units *= 0.5
+            #term accounting for the creation from the sci-
+            #ssion from bigger units
+            N = len(self.Cn_vector)
+            for j in range(N):
+                k_scis2 = self.get_scission_cinetic_cst(
+                    m = n,
+                    n = j
+                )
+                scis_term2 = k_scis2*self.Cn_vector[n+j]
+                fus_term2 = k_fus*self.Cn_vector[n]*self.Cn_vector[j]
+                creation_from_bigger_units += (scis_term2 - fus_term2)
+            return sigma + creation_from_bigger_units + creation_from_smaller_units
+        #if the diffusion constant is a function of the size of
+        # the polymer, all cinetic constant needs to be calculated
+        # at each iteration.
+        elif self.diffusion_mode == "size_dependant" :
+            #term accounting for the creation from smaller
+            # smaller units
+            for i in range(n):
+                k_fus1 = self.get_fusion_cinetic_cst(
+                    m = i,
+                    n = n-i
+                )
+                k_scis1 = self.get_scission_cinetic_cst(
+                    m = i,
+                    n = n)
+                fus_term1 = k_fus1*self.Cn_vector[n-i]*self.Cn_vector[i]
+                scis_term1 = k_scis1*self.Cn_vector[n]
+                creation_from_smaller_units += (fus_term1 - scis_term1)
+            creation_from_smaller_units *= 0.5
+            #term accounting for the creation from the sci-
+            #ssion from bigger units
+            N = len(self.Cn_vector)
+            for j in range(N):
+                k_fus2 = self.get_fusion_cinetic_cst(
+                    m = n,
+                    n = j
+                )
+                k_scis2 = self.get_scission_cinetic_cst(
+                    m = n,
+                    n = j
+                )
+                scis_term2 = k_scis2*self.Cn_vector[n+j]
+                fus_term2 = k_fus2*self.Cn_vector[n]*self.Cn_vector[j]
+                creation_from_bigger_units += (scis_term2 - fus_term2)
+            return sigma + creation_from_bigger_units + creation_from_smaller_units
+        else :
+            print("error : diffusion mode unknown")
+            return "error : diffusion mode unknown"
+    
+    def dCn_dt(self):
+        """Computes the whole speed vector for all considered n.
+
+        Returns:
+            np.ndarray: vector containing the speed for all con-
+            sidered n.
+        """
+        N = len(self.Cn_vector)
+        d_Cn_dt = Parallel(n_jobs=-1)(
+            delayed(self.calc_speed)(
+                n=i+1
+            ) for i in range(N)
+        )
+        return d_Cn_dt
+    
+    def d_Cn_dt_with_active_update(self, last_Cn:np.ndarray):
+        """_summary_
+
+        Args:
+            last_Cn (np.ndarray): last updated version of the
+            Cn vector, that needs to actively replace the last
+            value during the finite element computation so that
+            the right hand side value of the vector is always
+            correct.
+
+        Returns:
+            np.ndarray: vector containing the speed for all con-
+            sidered n.
+        """
+        self.Cn_vector = last_Cn
+        return self.dCn_dt()
+    
+    def launch_computations(
+        self,
+        starting_time=0,
+        end_time=3600,
+        time_step=10**(-6)
+    ):
+        """_summary_
+
+        Args:
+            starting_time (int, optional): starting time of
+            the simulation (in seconds).
+            Defaults to 0.
+            end_time (int, optional): ending time of the
+            simulation (in seconds).
+            Defaults to 3600.
+            time_step (float, optional): temporal length of
+            the time step used for the simulation (in seconds).
+            Defaults to 10**(-6).
+
+        Returns:
+            np.ndarray: the temporal serie of the Cn_vector
+            values during the simulation time span.
+        """
+        time_segment_length = end_time-starting_time
+        time_step_nb = time_segment_length//time_step + 1
+        t = np.linespace(starting_time, end_time, time_step_nb)
+        Cn_time_serie = odeint(
+            self.d_Cn_dt_with_active_update,
+            self.Cn_vector,
+            t
+        )
+        return Cn_time_serie
