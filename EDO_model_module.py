@@ -13,14 +13,14 @@ class EDOSimulator:
     """
     def __init__(self,
                  init_Cn_vector : np.ndarray,
-                 diffusion_mode : str,
-                 diffusion_cst : None|float,
                  monomer_radius : float,
                  gamma : float,
                  j_off : float,
                  phi : float,
-                 mu : float|None,
-                 temperature : float|None):
+                 diffusion_mode = "universal_cst",
+                 diffusion_cst = -1.0,
+                 mu = -1.0,
+                 temperature = -1.0):
         self.Cn_vector = init_Cn_vector #state of the
         #different normalized concentration for each polymer
         #sizes.
@@ -38,7 +38,7 @@ class EDOSimulator:
         #being added and the withdrawal (phi = j_on/j_off)
         self.mu = mu #dynamic viscosity of the outter liquid
         #(in kg by meter by second)
-        self.temperature = temperature
+        self.temperature = temperature #in Kelvin
     
     def calc_polymer_radius(self, monomers_nb:int):
         """Calculate the radius of any polymer using the monomer
@@ -94,6 +94,9 @@ class EDOSimulator:
             D = self.diffusion_cst
             return D/(pi*(self.monomer_radius**2))
         elif self.diffusion_mode == "size_dependant":
+            #for simplicity we choose the polymer that has the
+            #smallest size (which is the one that diffuses the
+            # most) for the calculations.
             cinetically_significant_size = min(m,n)
             D = self.calc_polymer_diffusion_cste(
                 monomers_nb=cinetically_significant_size
@@ -122,7 +125,7 @@ class EDOSimulator:
         if self.diffusion_mode == "universal_cst" or self.diffusion_mode == "size_dependant":
             k_fus = self.get_fusion_cinetic_cst(m=m, n=n)
             cinetic_diff_factor = exp(
-                -self.gamma*(sqrt(m) + sqrt(m) - sqrt(n+m))
+                -self.gamma*(sqrt(m) + sqrt(n) - sqrt(n+m))
                 )
             return k_fus*cinetic_diff_factor
         else :
@@ -160,34 +163,35 @@ class EDOSimulator:
         """
         #term accounting for the external flux
         sigma = self.calc_external_flux_term(n=n)
-        creation_from_smaller_units = 0
-        creation_from_bigger_units = 0
+        creation_from_smaller_units = 0.0
+        creation_from_bigger_units = 0.0
         #if the diffusion constant is a constant of the
         #size of each polymer, we first load the fusion
         #cinetic constant in order to save calculation cost
         if self.diffusion_mode == "universal_cst" :
-            k_fus = self.get_fusion_cinetic_cst(m=0, n=0)
+            k_fus = self.get_fusion_cinetic_cst(m=-1, n=-1)
             #term accounting for the creation from smaller
             # smaller units
-            for i in range(n):
+            for i in range(1,n):
                 k_scis1 = self.get_scission_cinetic_cst(
                     m = i,
                     n = n)
-                fus_term1 = k_fus*self.Cn_vector[n-i]*self.Cn_vector[i]
-                scis_term1 = k_scis1*self.Cn_vector[n]
+                fus_term1 = k_fus*self.Cn_vector[n-i-1]*self.Cn_vector[i-1]
+                scis_term1 = k_scis1*self.Cn_vector[n-1]
                 creation_from_smaller_units += (fus_term1 - scis_term1)
             creation_from_smaller_units *= 0.5
             #term accounting for the creation from the sci-
             #ssion from bigger units
             N = len(self.Cn_vector)
-            for j in range(N):
-                k_scis2 = self.get_scission_cinetic_cst(
-                    m = n,
-                    n = j
-                )
-                scis_term2 = k_scis2*self.Cn_vector[n+j]
-                fus_term2 = k_fus*self.Cn_vector[n]*self.Cn_vector[j]
-                creation_from_bigger_units += (scis_term2 - fus_term2)
+            for j in range(1, N+1):
+                if (n+j)<=N :
+                    k_scis2 = self.get_scission_cinetic_cst(
+                        m = n,
+                        n = j
+                    )
+                    scis_term2 = k_scis2*self.Cn_vector[n+j-2]
+                    fus_term2 = k_fus*self.Cn_vector[n-1]*self.Cn_vector[j-1]
+                    creation_from_bigger_units += (scis_term2 - fus_term2)
             return sigma + creation_from_bigger_units + creation_from_smaller_units
         #if the diffusion constant is a function of the size of
         # the polymer, all cinetic constant needs to be calculated
@@ -195,22 +199,22 @@ class EDOSimulator:
         elif self.diffusion_mode == "size_dependant" :
             #term accounting for the creation from smaller
             # smaller units
-            for i in range(n):
+            for i in range(n-1):
                 k_fus1 = self.get_fusion_cinetic_cst(
-                    m = i,
-                    n = n-i
+                    m = i+1,
+                    n = n-(i+1)
                 )
                 k_scis1 = self.get_scission_cinetic_cst(
-                    m = i,
+                    m = i+1,
                     n = n)
-                fus_term1 = k_fus1*self.Cn_vector[n-i]*self.Cn_vector[i]
-                scis_term1 = k_scis1*self.Cn_vector[n]
+                fus_term1 = k_fus1*self.Cn_vector[n-i-1]*self.Cn_vector[i]
+                scis_term1 = k_scis1*self.Cn_vector[n-1]
                 creation_from_smaller_units += (fus_term1 - scis_term1)
             creation_from_smaller_units *= 0.5
             #term accounting for the creation from the sci-
             #ssion from bigger units
             N = len(self.Cn_vector)
-            for j in range(N):
+            for j in range(1,N+1):
                 k_fus2 = self.get_fusion_cinetic_cst(
                     m = n,
                     n = j
@@ -219,8 +223,8 @@ class EDOSimulator:
                     m = n,
                     n = j
                 )
-                scis_term2 = k_scis2*self.Cn_vector[n+j]
-                fus_term2 = k_fus2*self.Cn_vector[n]*self.Cn_vector[j]
+                scis_term2 = k_scis2*self.Cn_vector[n+j-2]
+                fus_term2 = k_fus2*self.Cn_vector[n-1]*self.Cn_vector[j-1]
                 creation_from_bigger_units += (scis_term2 - fus_term2)
             return sigma + creation_from_bigger_units + creation_from_smaller_units
         else :
@@ -242,7 +246,11 @@ class EDOSimulator:
         )
         return d_Cn_dt
     
-    def d_Cn_dt_with_active_update(self, last_Cn:np.ndarray):
+    def d_Cn_dt_with_active_update(
+        self,
+        last_Cn:np.ndarray,
+        t:np.ndarray
+    ):
         """_summary_
 
         Args:
@@ -251,6 +259,9 @@ class EDOSimulator:
             value during the finite element computation so that
             the right hand side value of the vector is always
             correct.
+            t (np.ndarray): serie of time stamp for the computa-
+            tions (it is not used by the function but needs to be
+            there for odeint computation).
 
         Returns:
             np.ndarray: vector containing the speed for all con-
@@ -263,7 +274,7 @@ class EDOSimulator:
         self,
         starting_time=0,
         end_time=3600,
-        time_step=10**(-6)
+        time_step=10
     ):
         """_summary_
 
@@ -283,8 +294,8 @@ class EDOSimulator:
             values during the simulation time span.
         """
         time_segment_length = end_time-starting_time
-        time_step_nb = time_segment_length//time_step + 1
-        t = np.linespace(starting_time, end_time, time_step_nb)
+        time_step_nb = int(time_segment_length//time_step + 1)
+        t = np.linspace(starting_time, end_time, time_step_nb)
         Cn_time_serie = odeint(
             self.d_Cn_dt_with_active_update,
             self.Cn_vector,
