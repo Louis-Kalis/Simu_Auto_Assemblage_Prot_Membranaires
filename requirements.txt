@@ -3,5 +3,6 @@ math
 scipy
 pandas
 seaborn
+matplotlib
 joblib
 tqdm

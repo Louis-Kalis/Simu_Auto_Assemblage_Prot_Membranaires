@@ -1,6 +1,7 @@
 import numpy as np
 from scipy.integrate import odeint
 from joblib import Parallel, delayed
+from tqdm import tqdm
 from math import sqrt, exp, pi
 
 k_b = 1.380649*10**(-23)
@@ -39,6 +40,25 @@ class EDOSimulator:
         self.mu = mu #dynamic viscosity of the outter liquid
         #(in kg by meter by second)
         self.temperature = temperature #in Kelvin
+        #tqdm progress bar variables
+        self.pbar = None #variable that will become the tqdm
+        #object
+        self.furthest_t = 0 #the variable that will be updated
+        #to track the odeint computation progress
+        self.t_end = None #the variable it will be compared to to
+        #know where's the computation at
+    
+    def __getstate__(self):
+        """the getstate function is here only to let tqdm
+        pickle the EDOSimulator object correctly for the
+        calculation progress monitoring.
+
+        Returns:
+            dict: a tqdm-ready copy of self.__dict__
+        """
+        state = self.__dict__.copy()
+        state["pbar"] = None
+        return state
     
     def calc_polymer_radius(self, monomers_nb:int):
         """Calculate the radius of any polymer using the monomer
@@ -175,7 +195,7 @@ class EDOSimulator:
             for i in range(1,n):
                 k_scis1 = self.get_scission_cinetic_cst(
                     m = i,
-                    n = n)
+                    n = n-i)
                 fus_term1 = k_fus*self.Cn_vector[n-i-1]*self.Cn_vector[i-1]
                 scis_term1 = k_scis1*self.Cn_vector[n-1]
                 creation_from_smaller_units += (fus_term1 - scis_term1)
@@ -189,7 +209,7 @@ class EDOSimulator:
                         m = n,
                         n = j
                     )
-                    scis_term2 = k_scis2*self.Cn_vector[n+j-2]
+                    scis_term2 = k_scis2*self.Cn_vector[n+j-1]
                     fus_term2 = k_fus*self.Cn_vector[n-1]*self.Cn_vector[j-1]
                     creation_from_bigger_units += (scis_term2 - fus_term2)
             return sigma + creation_from_bigger_units + creation_from_smaller_units
@@ -215,17 +235,18 @@ class EDOSimulator:
             #ssion from bigger units
             N = len(self.Cn_vector)
             for j in range(1,N+1):
-                k_fus2 = self.get_fusion_cinetic_cst(
-                    m = n,
-                    n = j
-                )
-                k_scis2 = self.get_scission_cinetic_cst(
-                    m = n,
-                    n = j
-                )
-                scis_term2 = k_scis2*self.Cn_vector[n+j-2]
-                fus_term2 = k_fus2*self.Cn_vector[n-1]*self.Cn_vector[j-1]
-                creation_from_bigger_units += (scis_term2 - fus_term2)
+                if (n+j)<=N :
+                    k_fus2 = self.get_fusion_cinetic_cst(
+                        m = n,
+                        n = j
+                    )
+                    k_scis2 = self.get_scission_cinetic_cst(
+                        m = n,
+                        n = j
+                    )
+                    scis_term2 = k_scis2*self.Cn_vector[n+j-1]
+                    fus_term2 = k_fus2*self.Cn_vector[n-1]*self.Cn_vector[j-1]
+                    creation_from_bigger_units += (scis_term2 - fus_term2)
             return sigma + creation_from_bigger_units + creation_from_smaller_units
         else :
             print("error : diffusion mode unknown")
@@ -239,19 +260,19 @@ class EDOSimulator:
             sidered n.
         """
         N = len(self.Cn_vector)
-        d_Cn_dt = Parallel(n_jobs=-1)(
-            delayed(self.calc_speed)(
-                n=i+1
+        d_Cn_dt = np.array([self.calc_speed(
+                n = i+1
             ) for i in range(N)
-        )
+        ])
         return d_Cn_dt
     
     def d_Cn_dt_with_active_update(
         self,
         last_Cn:np.ndarray,
-        t:np.ndarray
+        t:float
     ):
-        """_summary_
+        """Calculate the speed at wich a given concentration
+        varies.
 
         Args:
             last_Cn (np.ndarray): last updated version of the
@@ -259,22 +280,26 @@ class EDOSimulator:
             value during the finite element computation so that
             the right hand side value of the vector is always
             correct.
-            t (np.ndarray): serie of time stamp for the computa-
-            tions (it is not used by the function but needs to be
-            there for odeint computation).
+            t (float): time stamp at wich the system currently
+            is (it is not used by the function but needs to be
+            there for odeint computation and it tracking).
 
         Returns:
             np.ndarray: vector containing the speed for all con-
             sidered n.
         """
         self.Cn_vector = last_Cn
+        if self.pbar is not None and t > self.furthest_t :
+            curr_t = min(t, self.t_end)
+            self.pbar.update(curr_t-self.furthest_t)
+            self.furthest_t = curr_t
         return self.dCn_dt()
     
     def launch_computations(
         self,
         starting_time=0,
-        end_time=3600,
-        time_step=10
+        end_time=500,
+        step_nb = 100
     ):
         """_summary_
 
@@ -284,21 +309,29 @@ class EDOSimulator:
             Defaults to 0.
             end_time (int, optional): ending time of the
             simulation (in seconds).
-            Defaults to 3600.
+            Defaults to 500.
             time_step (float, optional): temporal length of
             the time step used for the simulation (in seconds).
-            Defaults to 10**(-6).
+            Defaults to 5.
 
         Returns:
             np.ndarray: the temporal serie of the Cn_vector
             values during the simulation time span.
         """
+        #computation
         time_segment_length = end_time-starting_time
-        time_step_nb = int(time_segment_length//time_step + 1)
-        t = np.linspace(starting_time, end_time, time_step_nb)
-        Cn_time_serie = odeint(
-            self.d_Cn_dt_with_active_update,
-            self.Cn_vector,
-            t
-        )
+        t = np.linspace(starting_time, end_time, step_nb)
+        #tqdm progress bar settup
+        self.t_end = end_time
+        self.furthest_t = starting_time
+        with tqdm(
+            total=time_segment_length,
+            desc="progress_of_odeint_computations"
+        ) as self.pbar :
+            Cn_time_serie = odeint(
+                func = self.d_Cn_dt_with_active_update,
+                y0 = self.Cn_vector,
+                t = t
+            )
+        self.pbar = None
         return Cn_time_serie
