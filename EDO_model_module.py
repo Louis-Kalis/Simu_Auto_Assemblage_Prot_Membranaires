@@ -1,7 +1,9 @@
 import numpy as np
+import pandas as pd
+
 from scipy.integrate import odeint
 from joblib import Parallel, delayed
-from tqdm import tqdm
+from tqdm import tqdm, trange
 from math import sqrt, exp, pi
 
 k_b = 1.380649*10**(-23)
@@ -315,10 +317,11 @@ class EDOSimulator:
             Defaults to 5.
 
         Returns:
-            np.ndarray: the temporal serie of the Cn_vector
+            pd.DataFrame: the temporal serie of the Cn_vector
             values during the simulation time span.
         """
         #computation
+        print("starting odeint computation ...")
         time_segment_length = end_time-starting_time
         t = np.linspace(starting_time, end_time, step_nb)
         #tqdm progress bar settup
@@ -326,7 +329,6 @@ class EDOSimulator:
         self.furthest_t = starting_time
         with tqdm(
             total=time_segment_length,
-            desc="progress_of_odeint_computations"
         ) as self.pbar :
             Cn_time_serie = odeint(
                 func = self.d_Cn_dt_with_active_update,
@@ -334,4 +336,18 @@ class EDOSimulator:
                 t = t
             )
         self.pbar = None
-        return Cn_time_serie
+        print("odeint computations finished !", "\n")
+        print("starting data arrangement...")
+        L_polymer_size = []
+        L_time_dim = np.array([])
+        L_Cn_dim = np.array([])
+        for i in trange(len(self.Cn_vector)):
+            L_polymer_size += [i+1 for k in range(step_nb)]
+            L_time_dim = np.concat((L_time_dim, t))
+            L_Cn_dim = np.concat((L_Cn_dim, Cn_time_serie[:,i]))
+        d = {"polymer_size":L_polymer_size,
+             "time":L_time_dim,
+             "normalized_concentration":L_Cn_dim}
+        df = pd.DataFrame(d)
+        print("finished !")
+        return df
