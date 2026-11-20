@@ -4,6 +4,7 @@ import pandas as pd
 from scipy.integrate import solve_ivp
 from tqdm import tqdm, trange
 from math import sqrt, exp, log, pi
+from numpy import float32
 
 k_b = 1.380649*10**(-23)
 gamma_euler = 0.5772156649
@@ -49,7 +50,8 @@ class EDOSimulator:
         """
         fus_cste = self.diffusion_cst/(pi*(self.monomer_radius**2))
         sciss_cste_matrix = np.zeros(
-            shape=(self.Cn_vector_size, self.Cn_vector_size)
+            shape=(self.Cn_vector_size, self.Cn_vector_size),
+            dtype=float32
         )
         print("initializing cinetic constants ...")
         for i in trange(self.Cn_vector_size) :
@@ -58,7 +60,8 @@ class EDOSimulator:
                             -self.gamma*(sqrt(i+1) + sqrt(j+1) - sqrt(i+j+2))
                             )
         final_sciss_cste_matrix = np.zeros(
-            (self.Cn_vector_size, self.Cn_vector_size)
+            shape=(self.Cn_vector_size, self.Cn_vector_size),
+            dtype=float32
         )
         for k in range(self.Cn_vector_size-1):
             final_sciss_cste_matrix[k, k+1:] = sciss_cste_matrix[k, :self.Cn_vector_size-k-1]
@@ -90,14 +93,14 @@ class EDOSimulator:
             sidered n.
         """
         #fusion creation increments for all Cn
-        fus_creation = np.zeros(self.Cn_vector_size)
+        fus_creation = np.zeros(self.Cn_vector_size, dtype=float32)
         fus_creation[1:] = 0.5*self.k_fus*np.convolve(
             self.Cn_vector, self.Cn_vector
         )[:self.Cn_vector_size-1]
         #scission creation increments for all Cn
         sciss_creation = self.k_sciss_mat@self.Cn_vector
         #fusion destruction terms for all Cn
-        part = np.zeros(self.Cn_vector_size)
+        part = np.zeros(self.Cn_vector_size, dtype=float32)
         part[:self.Cn_vector_size-1] = np.cumsum(self.Cn_vector)[:self.Cn_vector_size-1][::-1]
         fus_dest = self.k_fus*self.Cn_vector*part
         #scission destruction terms for all Cn
@@ -175,8 +178,8 @@ class EDOSimulator:
         print("starting data arrangement...")
         step_nb = t_sol.shape
         L_polymer_size = []
-        L_time_dim = np.array([])
-        L_Cn_dim = np.array([])
+        L_time_dim = np.array([], dtype=float32)
+        L_Cn_dim = np.array([], dtype=float32)
         for i in trange(len(self.Cn_vector)):
             L_polymer_size += [i+1 for k in range(step_nb[0])]
             L_time_dim = np.concat((L_time_dim, t_sol))
