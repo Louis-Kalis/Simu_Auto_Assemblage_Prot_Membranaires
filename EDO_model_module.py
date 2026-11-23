@@ -16,19 +16,17 @@ class EDOSimulator:
     """
     def __init__(self,
                  init_Cn_vector : np.ndarray,
-                 monomer_radius : float,
+                 tau : float,
                  gamma : float,
                  j_off : float,
-                 j_on : float,
-                 diffusion_cst = 10**(-4)):
+                 j_on : float):
         self.Cn_vector = init_Cn_vector #state of the
-        #different normalized concentration for each polymer
+        #different normalized concentration for each aggregate
         #sizes.
         self.Cn_vector_size = len(self.Cn_vector) #Useful
         #for non-redondancy.
-        self.diffusion_cst = diffusion_cst #the diffusion
-        #constant (if it is a constant, None if not)
-        self.monomer_radius = monomer_radius #(in meters)
+        self.tau = tau #(caracteristic duration for the fusion
+        #reaction, in second)
         self.gamma = gamma #relative chemical cinetic size
         #effect
         self.j_off = j_off #conglomerate withdrowal rate
@@ -48,7 +46,7 @@ class EDOSimulator:
             used for calculation (or error message if the
             mode is not correct).
         """
-        fus_cste = self.diffusion_cst/(pi*(self.monomer_radius**2))
+        fus_cste = (self.tau)**(-1)
         sciss_cste_matrix = np.zeros(
             shape=(self.Cn_vector_size, self.Cn_vector_size),
             dtype=float32
@@ -70,14 +68,14 @@ class EDOSimulator:
     
     def calc_external_flux_term(self, n:int):
         """Calculate the term for the membrane renewal
-        participation in the polymer flux.
+        participation in the aggregate flux.
 
         Args:
-            n (int): size of the polymer.
+            n (int): size of the aggregate.
 
         Returns:
             float: Value of the external flux participation
-            for the given polymer size.
+            for the given aggregate size.
         """
         if n == 1 :
             sigma = self.j_on - self.j_off*self.Cn_vector[0]
@@ -140,7 +138,7 @@ class EDOSimulator:
     def launch_computations(
         self,
         starting_time=0.0,
-        end_time=10**9
+        end_time=10**(-8)
     ):
         """_summary_
 
@@ -177,14 +175,14 @@ class EDOSimulator:
             print(f"verdict : {verdict}", "\n")
         print("starting data arrangement...")
         step_nb = t_sol.shape
-        L_polymer_size = []
+        L_aggregate_size = []
         L_time_dim = np.array([], dtype=float32)
         L_Cn_dim = np.array([], dtype=float32)
         for i in trange(len(self.Cn_vector)):
-            L_polymer_size += [i+1 for k in range(step_nb[0])]
+            L_aggregate_size += [i+1 for k in range(step_nb[0])]
             L_time_dim = np.concat((L_time_dim, t_sol))
             L_Cn_dim = np.concat((L_Cn_dim, Cn_time_serie[i]))
-        d = {"polymer_size":L_polymer_size,
+        d = {"aggregate_size":L_aggregate_size,
              "time":L_time_dim,
              "normalized_concentration":L_Cn_dim}
         df = pd.DataFrame(d)
