@@ -49,18 +49,13 @@ class DataCalc:
         
     def calc_norm_con(self):
         df = self.abs_pop_serie
-        time_dim = np.sort(pd.unique(df["time"]))
-        N = len(time_dim)
-        L_tot_pop = np.array(
-            [sum(df.loc[df.loc[:, "time"] == time_dim[i]].loc[:, df.columns != 'time']) for i in range(N)]
-        )
-        L_norm_con = np.array(
-            [df.loc[df.loc[:, "time"] == time_dim[i]]/L_tot_pop[i] for i in range(N)]
-        )
-        d = {"time" : df["time"],
-             "aggregate_size" : df["aggregate_size"],
-             "normalized_concentration" : L_norm_con.flatten()}
-        self.norm_con_serie = pd.DataFrame(d)
+        total_per_time = df.groupby("time")["count"].transform("sum")
+
+        self.norm_con_serie = pd.DataFrame({
+            "time": df["time"],
+            "aggregate_size": df["aggregate_size"],
+            "normalized_concentration": df["count"] / total_per_time,
+        })
         
     def calc_n_bar_from_single_moment(self, df_t):
         N = len(df_t["time"])
@@ -86,5 +81,31 @@ class DataCalc:
         self.mean_size_serie = pd.DataFrame(d)
     
     def plot_n_bar(self):
-        sns.lineplot(data=self.mean_size_serie, x = "time", y= "n_bar")
+        sns.lineplot(
+            data=self.mean_size_serie,
+            x = "time",
+            y= "n_bar"
+        )
+    
+    def plot_normalized_concentration(self):
+        sns.lineplot(
+            data=self.norm_con_serie,
+            x="time",
+            y="normalized_concentration",
+            hue="aggregate_size",
+            palette="viridis"
+        )
+    
+    def plot_aggregate_count(self):
+        if self.abs_pop_serie is None :
+            print("No absolute population data is available.")
+        else :
+            sns.lineplot(
+                data=self.abs_pop_serie,
+                x="time",
+                y="count",
+                hue="aggregate_size",
+                palette="viridis"
+            )
+        
         
