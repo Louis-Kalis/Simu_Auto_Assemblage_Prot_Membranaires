@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import seaborn as sns
 
 from joblib import Parallel, delayed
 from tqdm import tqdm, trange
@@ -11,8 +12,8 @@ class DataCalc:
     """_summary_
     """
     def __init__(self,
-                 normalized_concentration_time_series = None|pd.DataFrame,
-                 absolute_population_time_series = None|pd.DataFrame
+                 normalized_concentration_time_series = None,
+                 absolute_population_time_series = None
                  ):
         self.norm_con_serie = normalized_concentration_time_series
         self.abs_pop_serie = absolute_population_time_series
@@ -21,16 +22,13 @@ class DataCalc:
     
     def complete_info(self):
         print("Checking available informations and data to compute from it...")
-        if self.norm_con_serie is not None and self.abs_pop_serie is None :
-            print("absolute population series is will be calculated from time series of normalized concentration of aggregates")
-            print("calculating absolute population series...")
-            self.calc_abs_pop()
-            print("done !")
+        if (self.norm_con_serie is not None and self.abs_pop_serie is None) :
+            print("absolute population series does not need to be calculated")
             if self.mean_size_serie is None :
                 print("calculating mean size of all aggregates...")
                 self.calc_n_bar_from_serie()
                 print("done !")
-        elif self.norm_con_serie is None and self.abs_pop_serie is not None :
+        elif (self.norm_con_serie is None and self.abs_pop_serie is not None) :
             print("Normalized concentration series is will be calculated from time series of absolute population of aggregates")
             print("calculating normalized concentration series...")
             self.calc_norm_con()
@@ -39,7 +37,7 @@ class DataCalc:
                 print("calculating mean size of all aggregates...")
                 self.calc_n_bar_from_serie()
                 print("done !")
-        elif self.norm_con_serie is not None and self.abs_pop_serie is not None :
+        elif (self.norm_con_serie is not None and self.abs_pop_serie is not None) :
             print("All complete data is given.")
             if self.mean_size_serie is None :
                 print("calculating mean size of all aggregates...")
@@ -48,9 +46,6 @@ class DataCalc:
         else :
             print("Error : Not enough data is given...")
             print("please check that you at gave time series for absolute count of aggregate sizes or time series of normalized concentrations.")
-    
-    def calc_abs_pop(self):
-        WIP = 0
         
     def calc_norm_con(self):
         df = self.abs_pop_serie
@@ -62,8 +57,10 @@ class DataCalc:
         L_norm_con = np.array(
             [df.loc[df.loc[:, "time"] == time_dim[i]]/L_tot_pop[i] for i in range(N)]
         )
-        d = {"time" : [],
-             ""}
+        d = {"time" : df["time"],
+             "aggregate_size" : df["aggregate_size"],
+             "normalized_concentration" : L_norm_con.flatten()}
+        self.norm_con_serie = pd.DataFrame(d)
         
     def calc_n_bar_from_single_moment(self, df_t):
         N = len(df_t["time"])
@@ -87,4 +84,7 @@ class DataCalc:
         d = {"time":time_dim,
             "n_bar":n_bar_dim}
         self.mean_size_serie = pd.DataFrame(d)
+    
+    def plot_n_bar(self):
+        sns.lineplot(data=self.mean_size_serie, x = "time", y= "n_bar")
         
