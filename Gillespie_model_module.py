@@ -1,4 +1,5 @@
-import numpy as np 
+import numpy as np
+import pandas as pd
 import matplotlib.pyplot as plt 
 from matplotlib.colors import Normalize
 from pathlib import Path
@@ -159,3 +160,36 @@ def tracer_concentrations_temps(etats,temps):
     return fig, (ax_c, ax_m)
 
 
+
+def gillespie_data_conv1(tbl_temps, tbl_etats):
+    nb_instants, nb_sizes = tbl_etats.shape
+    time = np.array([])
+    sizes = []
+    count = []
+    for i in range(1,nb_sizes):
+        time = np.concat((time, tbl_temps))
+        for j in range(nb_instants):
+            sizes.append(i)
+            count.append(tbl_etats[j,i])
+    d = {"time":time,
+        "aggregate_size":sizes,
+        "count":count}
+    df = pd.DataFrame(d)
+    return df
+
+def compute_simulation(X_initial,
+                       k_prime,
+                       gamma,
+                       j_on,
+                       j_off,
+                       t_fin,
+                       nb_aleatoire=None):
+    a, b = simulation_gillespie(X_initial,
+                                k_prime,
+                                gamma,
+                                j_on,
+                                j_off,
+                                t_fin,
+                                nb_aleatoire=None)
+    df = gillespie_data_conv1(a, b)
+    return df
