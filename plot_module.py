@@ -99,12 +99,14 @@ class DataCalc:
         """
         df = self.norm_con_serie
         time_dim = np.sort(pd.unique(df["time"]))
-        n_bar_dim = Parallel(n_jobs=-1)(
-            delayed(self.calc_n_bar_from_single_moment)(
-                df_t = df.loc[df.loc[:,"time"] == t]
+        n_bar_dim = []
+        for i in trange(len(time_dim)):
+            t = time_dim[i]
+            n_bar_dim.append(
+                self.calc_n_bar_from_single_moment(
+                    df_t = df.loc[df.loc[:,"time"] == t]
+                )
             )
-            for t in time_dim
-        )
         d = {"time":time_dim,
             "n_bar":n_bar_dim}
         self.mean_size_serie = pd.DataFrame(d)

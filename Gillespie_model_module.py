@@ -4,6 +4,8 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import Normalize
 from pathlib import Path
 
+pas_glob = 1e-4
+
 def evenements_possibles(X,k_prime,gamma,j_on,j_off):
     n_max=len(X)-1
     M_mtn=np.arange(len(X))@X
@@ -163,20 +165,15 @@ def homogeneisation_av_n_mean(tps,taille_moyenne,pas):
             n_mean_gillespies[j]+=taille_moyenne[i]
     return nv_temps,n_mean_gillespies
 
-<<<<<<< HEAD
-=======
-def homogeneisation_des_tbl(tps,etats,pas):
-    nv_temps=np.arange(tps[0],tps[-1],pas)
-    nv_etats=np.zeros_like(etats)
+def homogeneisation_des_tbl(tps,etats, pas=pas_glob):
+    nv_temps = np.arange(tps[0],tps[-1],pas)
+    nv_etats = [etats[0]]
     for i in range(len(tps)-1):
-        for j in range(int(tps[i]//pas),int(tps[i+1]//pas)):
-        	nv_etats[j]+=etats[i]
-    return nv_temps,nv_etats
+        for j in range(int(tps[i]//pas), int(tps[i+1]//pas)):
+            nv_etats.append(etats[i+1])
+    nv_etats = np.array(nv_etats)
+    return nv_temps, nv_etats
 
-
-
-<<<<<<< HEAD
->>>>>>> d2064ef55db949c07edb428118ad4111d634d53d
 def taille_mean(etats,temps):
     tailles=np.arange(1,etats.shape[1])
     effectifs=etats[:, 1:]
@@ -194,7 +191,7 @@ def gillespie_data_conv1(tbl_temps, tbl_etats):
     count = []
     for i in range(1,nb_sizes):
         time = np.concat((time, tbl_temps))
-        for j in range(nb_instants):
+        for j in range(nb_instants-1):
             sizes.append(i)
             count.append(tbl_etats[j,i])
     d = {"time":time,
@@ -217,6 +214,6 @@ def compute_simulation(X_initial,
                                 j_off,
                                 t_fin,
                                 nb_aleatoire=None)
-    a, b = homogeneisation_des_tbl(a, b)
+    a, b = homogeneisation_des_tbl(a, b, pas = pas_glob)
     df = gillespie_data_conv1(a, b)
     return df
