@@ -9,18 +9,34 @@ from math import sqrt, exp, log, pi
 from numpy import float32
 
 class DataCalc:
-    """_summary_
+    """object dealing with the kind of data we generate
+    with the other modules. It converts a kind of data
+    into the others in order to plot all of them similarly,
+    making each approach comparable.
     """
     def __init__(self,
                  normalized_concentration_time_series = None,
                  absolute_population_time_series = None
                  ):
+        """init.
+
+        Args:
+            normalized_concentration_time_series (pd.DataFrame, optional): 
+            Dataframe containing the time serie of normalized concentrations
+            as simulated by EDO_model_module. Defaults to None.
+            absolute_population_time_series (pd.DataFrame, optional): 
+            Dataframe containinf the time serie of aggregate's absolute counts
+            as simulated by Gillespie_model_module. Defaults to None.
+        """
         self.norm_con_serie = normalized_concentration_time_series
         self.abs_pop_serie = absolute_population_time_series
         self.mean_size_serie = None
         self.complete_info()
     
     def complete_info(self):
+        """Checks the state of the available informations given by the user in order
+        to calculate the other data format needed for comparison.
+        """
         print("Checking available informations and data to compute from it...")
         if (self.norm_con_serie is not None and self.abs_pop_serie is None) :
             print("absolute population series does not need to be calculated")
@@ -48,21 +64,26 @@ class DataCalc:
             print("please check that you at gave time series for absolute count of aggregate sizes or time series of normalized concentrations.")
         
     def calc_norm_con(self):
+        """If the normalized concentrations are not available, takes the absoulte counts and computes
+        the corresponding normalized concentration time serie.
+        """
         df = self.abs_pop_serie
-        time_dim = np.sort(pd.unique(df["time"]))
-        N = len(time_dim)
-        L_tot_pop = np.array(
-            [sum(df.loc[df.loc[:, "time"] == time_dim[i]].loc[:, df.columns != 'time']) for i in range(N)]
-        )
-        L_norm_con = np.array(
-            [df.loc[df.loc[:, "time"] == time_dim[i]]/L_tot_pop[i] for i in range(N)]
-        )
-        d = {"time" : df["time"],
-             "aggregate_size" : df["aggregate_size"],
-             "normalized_concentration" : L_norm_con.flatten()}
-        self.norm_con_serie = pd.DataFrame(d)
+        total_per_time = df.groupby("time")["count"].transform("sum")
+
+        self.norm_con_serie = pd.DataFrame({
+            "time": df["time"],
+            "aggregate_size": df["aggregate_size"],
+            "normalized_concentration": df["count"] / total_per_time,
+        })
         
-    def calc_n_bar_from_single_moment(self, df_t):
+    def calc_n_bar_from_single_moment(self, df_t:pd.DataFrame):
+        """at a single instant t, calculate the mean size of all existing aggregates.
+        Args:
+            df_t (pd.DataFrame): data at t.
+
+        Returns:
+            float: mean aggregate size.
+        """
         N = len(df_t["time"])
         Cn_sum = sum(df_t["normalized_concentration"])
         L_n_Cn = np.array(
@@ -73,6 +94,9 @@ class DataCalc:
         return n_bar
 
     def calc_n_bar_from_serie(self):
+        """Calculate the mean size of all aggregates at each instants of
+        all the time serie.
+        """
         df = self.norm_con_serie
         time_dim = np.sort(pd.unique(df["time"]))
         n_bar_dim = Parallel(n_jobs=-1)(
@@ -86,5 +110,36 @@ class DataCalc:
         self.mean_size_serie = pd.DataFrame(d)
     
     def plot_n_bar(self):
-        sns.lineplot(data=self.mean_size_serie, x = "time", y= "n_bar")
+        """plot the mean size of all aggregates along time."""
+        sns.lineplot(
+            data=self.mean_size_serie,
+            x = "time",
+            y= "n_bar"
+        )
+    
+    def plot_normalized_concentration(self):
+        """plot normalized concentration of all sizes of aggregates along time.
+        """
+        sns.lineplot(
+            data=self.norm_con_serie,
+            x="time",
+            y="normalized_concentration",
+            hue="aggregate_size",
+            palette="viridis"
+        )
+    
+    def plot_aggregate_count(self):
+        """plot the count of each aggregate size along time.
+        """
+        if self.abs_pop_serie is None :
+            print("No absolute population data is available.")
+        else :
+            sns.lineplot(
+                data=self.abs_pop_serie,
+                x="time",
+                y="count",
+                hue="aggregate_size",
+                palette="viridis"
+            )
+        
         
