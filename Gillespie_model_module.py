@@ -136,11 +136,9 @@ def exporter_distributions(etats,temps,t_fin=1000,dossier="histogrammes",alpha=0
 def tracer_concentrations_temps(etats,temps):
     tailles=np.arange(1,etats.shape[1])
     effectifs=etats[:, 1:]
-
     nb_monomeres=effectifs@tailles
     M=nb_monomeres[0]
     nb_agregats=effectifs.sum(axis=1)
-
     concentrations=effectifs/M
     taille_moyenne=np.divide(nb_monomeres,nb_agregats,out=np.full(len(temps),np.nan),where=nb_agregats>0)
 
@@ -150,12 +148,29 @@ def tracer_concentrations_temps(etats,temps):
         ax_c.step(temps,concentration,where="post",label=f"n={n}")
 
     ax_c.set_ylabel(r"$C_n(t)$")
-    ax_c.set_xlim(0,0.05)
+
     ax_m.step(temps, taille_moyenne, where="post")
     ax_m.set_xlabel("Temps (s)")
     ax_m.set_ylabel(r"Taille moyenne $\bar{n}$")
-    ax_c.set_xlim(0,0.05)
+    
     
     return fig, (ax_c, ax_m)
 
+def homogeneisation_des_tbl(tps,taille_moyenne,pas):
+    nv_temps=np.arange(tps[0],tps[-1],pas)
+    n_mean_gillespies=np.zeros_like(nv_temps)
+    for i in range(len(tps)-1):
+        for j in range(int(tps[i]//pas),int(tps[i+1]//pas)):
+        	n_mean_gillespies[j]+=taille_moyenne[i]
+    return nv_temps,n_mean_gillespies
 
+
+def taille_mean(etats,temps):
+    tailles=np.arange(1,etats.shape[1])
+    effectifs=etats[:, 1:]
+    nb_monomeres=effectifs@tailles
+    nb_agregats=effectifs.sum(axis=1)
+    
+    taille_moyenne=np.divide(nb_monomeres,nb_agregats,out=np.full(len(temps),np.nan),where=nb_agregats>0)
+    taille_moyenne[np.isnan(taille_moyenne)] = 0
+    return taille_moyenne
