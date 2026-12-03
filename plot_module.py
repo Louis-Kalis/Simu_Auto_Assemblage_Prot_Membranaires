@@ -18,7 +18,7 @@ class DataCalc:
                  normalized_concentration_time_series = None,
                  absolute_population_time_series = None
                  ):
-        """_summary_
+        """init.
 
         Args:
             normalized_concentration_time_series (pd.DataFrame, optional): 
