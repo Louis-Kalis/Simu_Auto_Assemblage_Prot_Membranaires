@@ -153,8 +153,6 @@ def tracer_concentrations_temps(etats,temps):
     ax_m.step(temps, taille_moyenne, where="post")
     ax_m.set_xlabel("Temps (s)")
     ax_m.set_ylabel(r"Taille moyenne $\bar{n}$")
-    
-    
     return fig, (ax_c, ax_m)
 
 def homogeneisation_des_tbl(tps,taille_moyenne,pas):
@@ -162,11 +160,9 @@ def homogeneisation_des_tbl(tps,taille_moyenne,pas):
     n_mean_gillespies=np.zeros_like(nv_temps)
     for i in range(len(tps)-1):
         for j in range(int(tps[i]//pas),int(tps[i+1]//pas)):
-        	n_mean_gillespies[j]+=taille_moyenne[i]
+            n_mean_gillespies[j]+=taille_moyenne[i]
     return nv_temps,n_mean_gillespies
 
-
-<<<<<<< HEAD
 def taille_mean(etats,temps):
     tailles=np.arange(1,etats.shape[1])
     effectifs=etats[:, 1:]
@@ -176,7 +172,7 @@ def taille_mean(etats,temps):
     taille_moyenne=np.divide(nb_monomeres,nb_agregats,out=np.full(len(temps),np.nan),where=nb_agregats>0)
     taille_moyenne[np.isnan(taille_moyenne)] = 0
     return taille_moyenne
-=======
+
 def gillespie_data_conv1(tbl_temps, tbl_etats):
     nb_instants, nb_sizes = tbl_etats.shape
     time = np.array([])
@@ -207,6 +203,6 @@ def compute_simulation(X_initial,
                                 j_off,
                                 t_fin,
                                 nb_aleatoire=None)
+    a, b = homogeneisation_des_tbl(a, b)
     df = gillespie_data_conv1(a, b)
     return df
->>>>>>> 4c3c194adbbfb7c13fabcb5feea160113fba007d
