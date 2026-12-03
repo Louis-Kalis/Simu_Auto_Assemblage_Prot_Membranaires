@@ -155,7 +155,7 @@ def tracer_concentrations_temps(etats,temps):
     ax_m.set_ylabel(r"Taille moyenne $\bar{n}$")
     return fig, (ax_c, ax_m)
 
-def homogeneisation_des_tbl(tps,taille_moyenne,pas):
+def homogeneisation_av_n_mean(tps,taille_moyenne,pas):
     nv_temps=np.arange(tps[0],tps[-1],pas)
     n_mean_gillespies=np.zeros_like(nv_temps)
     for i in range(len(tps)-1):
@@ -163,6 +163,20 @@ def homogeneisation_des_tbl(tps,taille_moyenne,pas):
             n_mean_gillespies[j]+=taille_moyenne[i]
     return nv_temps,n_mean_gillespies
 
+<<<<<<< HEAD
+=======
+def homogeneisation_des_tbl(tps,etats,pas):
+    nv_temps=np.arange(tps[0],tps[-1],pas)
+    nv_etats=np.zeros_like(etats)
+    for i in range(len(tps)-1):
+        for j in range(int(tps[i]//pas),int(tps[i+1]//pas)):
+        	nv_etats[j]+=etats[i]
+    return nv_temps,nv_etats
+
+
+
+<<<<<<< HEAD
+>>>>>>> d2064ef55db949c07edb428118ad4111d634d53d
 def taille_mean(etats,temps):
     tailles=np.arange(1,etats.shape[1])
     effectifs=etats[:, 1:]
