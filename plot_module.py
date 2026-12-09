@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
 import seaborn as sns
 
 from joblib import Parallel, delayed
@@ -7,6 +8,8 @@ from tqdm import tqdm, trange
 from math import sqrt, exp, log, pi
 
 from numpy import float32
+
+jet = plt.get_cmap("jet")
 
 class DataCalc:
     """object dealing with the kind of data we generate
@@ -127,7 +130,8 @@ class DataCalc:
             x="time",
             y="normalized_concentration",
             hue="aggregate_size",
-            palette="viridis"
+            palette="tab20",
+            legend=False
         )
     
     def plot_aggregate_count(self):
@@ -141,7 +145,19 @@ class DataCalc:
                 x="time",
                 y="count",
                 hue="aggregate_size",
-                palette="viridis"
+                palette="tab20",
+                legend=False
             )
         
-        
+    def plot_N_histogram(self):
+        """plot the histogram of the aggregate sizes colored by
+        instants."""
+        if self.abs_pop_serie is None :
+            print("No absolute population data is available.")
+        else:
+            sns.histplot(
+                data= self.abs_pop_serie,
+                x="aggregate_sizes",
+                hue="time",
+                palette=jet
+            )
