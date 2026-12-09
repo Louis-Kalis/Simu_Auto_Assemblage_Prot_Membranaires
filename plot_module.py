@@ -157,7 +157,8 @@ class DataCalc:
         else:
             sns.histplot(
                 data= self.abs_pop_serie,
-                x="aggregate_sizes",
+                x="aggregate_size",
                 hue="time",
-                palette=jet
+                palette=jet,
+                legend=False
             )
