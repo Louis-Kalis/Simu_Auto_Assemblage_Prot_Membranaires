@@ -19,7 +19,8 @@ class DataCalc:
     """
     def __init__(self,
                  normalized_concentration_time_series = None,
-                 absolute_population_time_series = None
+                 absolute_population_time_series = None,
+                 multiple_iteration = False
                  ):
         """init.
 
@@ -34,9 +35,9 @@ class DataCalc:
         self.norm_con_serie = normalized_concentration_time_series
         self.abs_pop_serie = absolute_population_time_series
         self.mean_size_serie = None
-        self.complete_info()
+        self.complete_info(multiple_iteration)
     
-    def complete_info(self):
+    def complete_info(self, multiple_iteration:bool):
         """Checks the state of the available informations given by the user in order
         to calculate the other data format needed for comparison.
         """
@@ -45,7 +46,7 @@ class DataCalc:
             print("absolute population series does not need to be calculated")
             if self.mean_size_serie is None :
                 print("calculating mean size of all aggregates...")
-                self.calc_n_bar_from_serie()
+                self.calc_n_bar_from_serie(multiple_iteration)
                 print("done !")
         elif (self.norm_con_serie is None and self.abs_pop_serie is not None) :
             print("Normalized concentration series is will be calculated from time series of absolute population of aggregates")
@@ -54,13 +55,13 @@ class DataCalc:
             print("done !")
             if self.mean_size_serie is None :
                 print("calculating mean size of all aggregates...")
-                self.calc_n_bar_from_serie()
+                self.calc_n_bar_from_serie(multiple_iteration)
                 print("done !")
         elif (self.norm_con_serie is not None and self.abs_pop_serie is not None) :
             print("All complete data is given.")
             if self.mean_size_serie is None :
                 print("calculating mean size of all aggregates...")
-                self.calc_n_bar_from_serie()
+                self.calc_n_bar_from_serie(multiple_iteration)
                 print("done !")
         else :
             print("Error : Not enough data is given...")
@@ -96,23 +97,26 @@ class DataCalc:
         n_bar = n_Cn_sum/Cn_sum
         return n_bar
 
-    def calc_n_bar_from_serie(self):
+    def calc_n_bar_from_serie(self, multiple_iteration:bool):
         """Calculate the mean size of all aggregates at each instants of
         all the time serie.
         """
         df = self.norm_con_serie
-        time_dim = np.sort(pd.unique(df["time"]))
-        n_bar_dim = []
-        for i in trange(len(time_dim)):
-            t = time_dim[i]
-            n_bar_dim.append(
-                self.calc_n_bar_from_single_moment(
-                    df_t = df.loc[df.loc[:,"time"] == t]
+        if multiple_iteration :
+            print("oui")
+        else :
+            time_dim = np.sort(pd.unique(df["time"]))
+            n_bar_dim = []
+            for i in trange(len(time_dim)):
+                t = time_dim[i]
+                n_bar_dim.append(
+                    self.calc_n_bar_from_single_moment(
+                        df_t = df.loc[df.loc[:,"time"] == t]
+                    )
                 )
-            )
-        d = {"time":time_dim,
-            "n_bar":n_bar_dim}
-        self.mean_size_serie = pd.DataFrame(d)
+            d = {"time":time_dim,
+                "n_bar":n_bar_dim}
+            self.mean_size_serie = pd.DataFrame(d)
     
     def plot_n_bar(self):
         """plot the mean size of all aggregates along time."""
