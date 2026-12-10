@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import Normalize
 from pathlib import Path
 
-pas_glob = 1e-4
+pas_glob = 1e-2
 
 def evenements_possibles(X,k_prime,gamma,j_on,j_off):
     """liste dans un dictionnaire tous les évènements possibles qui peuvent arriver au temps d'après
