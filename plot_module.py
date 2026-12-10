@@ -72,6 +72,8 @@ class DataCalc:
         the corresponding normalized concentration time serie.
         """
         df = self.abs_pop_serie
+        #the function handles the data differently if we inform
+        #it that we give it iterated experiments
         if nb_iteration >= 2 :
             curr_df = df[:(len(df)//nb_iteration)]
             total_per_time = curr_df.groupby("time")["count"].transform("sum")
@@ -91,6 +93,7 @@ class DataCalc:
                 }
                 df_con = pd.concat([df_con, pd.DataFrame(d)], axis = 0)
             self.norm_con_serie = df_con
+        #default handling (no iterations)
         else :
             total_per_time = df.groupby("time")["count"].transform("sum")
 
@@ -122,6 +125,8 @@ class DataCalc:
         all the time serie.
         """
         df = self.norm_con_serie
+        #the function handles the data differently if we inform
+        #it that we give it iterated experiments
         if nb_iteration >= 2 :
             time_dim = np.sort(pd.unique(df["time"]))
             time = []
@@ -139,6 +144,7 @@ class DataCalc:
                     time.append(t)
             d = {"time":time,
                 "n_bar":n_bar_dim}
+        #default handling (no iterations)
         else :
             time_dim = np.sort(pd.unique(df["time"]))
             n_bar_dim = []

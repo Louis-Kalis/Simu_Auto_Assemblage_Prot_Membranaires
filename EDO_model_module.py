@@ -140,7 +140,7 @@ class EDOSimulator:
         starting_time=0.0,
         end_time=10**(-8)
     ):
-        """_summary_
+        """Use all the previous functions to compute a simulation.
 
         Args:
             starting_time (int, optional): starting time of
