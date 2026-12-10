@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import Normalize
 from pathlib import Path
 
-pas_glob = 1e-2
+pas_glob = 10
 
 def evenements_possibles(X,k_prime,gamma,j_on,j_off):
     """liste dans un dictionnaire tous les évènements possibles qui peuvent arriver au temps d'après
@@ -248,10 +248,6 @@ def gillespie_data_conv1(tbl_temps, tbl_etats):
     d = {"time":time,
         "aggregate_size":sizes,
         "count":count}
-    print(d)
-    print(len(d["time"]))
-    print(len(d["aggregate_size"]))
-    print(len(d["count"]))
     df = pd.DataFrame(d)
     return df
 
@@ -280,7 +276,7 @@ def compute_simulation(X_initial,
                                 t_fin,
                                 nb_aleatoire=nb_aleatoire)
     a, b = homogeneisation_des_tbl(a, b, pas = pas_glob)
-    df = gillespie_data_conv1(a, b)
+    df = gillespie_data_conv2(a, b)
     return df
 
 def statistiques_gillespie(

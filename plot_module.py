@@ -20,7 +20,7 @@ class DataCalc:
     def __init__(self,
                  normalized_concentration_time_series = None,
                  absolute_population_time_series = None,
-                 multiple_iteration = False
+                 nb_iteration = 1
                  ):
         """init.
 
@@ -35,9 +35,9 @@ class DataCalc:
         self.norm_con_serie = normalized_concentration_time_series
         self.abs_pop_serie = absolute_population_time_series
         self.mean_size_serie = None
-        self.complete_info(multiple_iteration)
+        self.complete_info(nb_iteration)
     
-    def complete_info(self, multiple_iteration:bool):
+    def complete_info(self, nb_iteration:int):
         """Checks the state of the available informations given by the user in order
         to calculate the other data format needed for comparison.
         """
@@ -46,39 +46,59 @@ class DataCalc:
             print("absolute population series does not need to be calculated")
             if self.mean_size_serie is None :
                 print("calculating mean size of all aggregates...")
-                self.calc_n_bar_from_serie(multiple_iteration)
+                self.calc_n_bar_from_serie(nb_iteration)
                 print("done !")
         elif (self.norm_con_serie is None and self.abs_pop_serie is not None) :
             print("Normalized concentration series is will be calculated from time series of absolute population of aggregates")
             print("calculating normalized concentration series...")
-            self.calc_norm_con()
+            self.calc_norm_con(nb_iteration)
             print("done !")
             if self.mean_size_serie is None :
                 print("calculating mean size of all aggregates...")
-                self.calc_n_bar_from_serie(multiple_iteration)
+                self.calc_n_bar_from_serie(nb_iteration)
                 print("done !")
         elif (self.norm_con_serie is not None and self.abs_pop_serie is not None) :
             print("All complete data is given.")
             if self.mean_size_serie is None :
                 print("calculating mean size of all aggregates...")
-                self.calc_n_bar_from_serie(multiple_iteration)
+                self.calc_n_bar_from_serie(nb_iteration)
                 print("done !")
         else :
             print("Error : Not enough data is given...")
             print("please check that you at gave time series for absolute count of aggregate sizes or time series of normalized concentrations.")
         
-    def calc_norm_con(self):
+    def calc_norm_con(self, nb_iteration:int):
         """If the normalized concentrations are not available, takes the absoulte counts and computes
         the corresponding normalized concentration time serie.
         """
         df = self.abs_pop_serie
-        total_per_time = df.groupby("time")["count"].transform("sum")
+        if nb_iteration >= 2 :
+            curr_df = df[:(len(df)//nb_iteration)]
+            total_per_time = curr_df.groupby("time")["count"].transform("sum")
+            d = {
+                "time": curr_df["time"],
+                "aggregate_size": curr_df["aggregate_size"],
+                "normalized_concentration": curr_df["count"] / total_per_time,
+                }
+            df_con = pd.DataFrame(d)
+            for i in range(1,nb_iteration):
+                curr_df = df[i*(len(df)//nb_iteration):(i+1)*(len(df)//nb_iteration)]
+                total_per_time = curr_df.groupby("time")["count"].transform("sum")
+                d = {
+                "time": curr_df["time"],
+                "aggregate_size": curr_df["aggregate_size"],
+                "normalized_concentration": curr_df["count"] / total_per_time,
+                }
+                df_con = pd.concat([df_con, pd.DataFrame(d)], axis = 0)
+            self.norm_con_serie = df_con
+        else :
+            total_per_time = df.groupby("time")["count"].transform("sum")
 
-        self.norm_con_serie = pd.DataFrame({
-            "time": df["time"],
-            "aggregate_size": df["aggregate_size"],
-            "normalized_concentration": df["count"] / total_per_time,
-        })
+            self.norm_con_serie = pd.DataFrame({
+                "time": df["time"],
+                "aggregate_size": df["aggregate_size"],
+                "normalized_concentration": df["count"] / total_per_time,
+            })
         
     def calc_n_bar_from_single_moment(self, df_t:pd.DataFrame):
         """at a single instant t, calculate the mean size of all existing aggregates.
@@ -97,13 +117,28 @@ class DataCalc:
         n_bar = n_Cn_sum/Cn_sum
         return n_bar
 
-    def calc_n_bar_from_serie(self, multiple_iteration:bool):
+    def calc_n_bar_from_serie(self, nb_iteration:int):
         """Calculate the mean size of all aggregates at each instants of
         all the time serie.
         """
         df = self.norm_con_serie
-        if multiple_iteration :
-            print("oui")
+        if nb_iteration >= 2 :
+            time_dim = np.sort(pd.unique(df["time"]))
+            time = []
+            n_bar_dim = []
+            for i in trange(len(time_dim)):
+                t = time_dim[i]
+                df_t = df.loc[df.loc[:,"time"] == t]
+                for j in range(nb_iteration):
+                    df_t_prime = df_t[j*(len(df_t)//nb_iteration):(j+1)*(len(df_t)//nb_iteration)]
+                    n_bar_dim.append(
+                        self.calc_n_bar_from_single_moment(
+                            df_t = df_t_prime
+                        )
+                    )
+                    time.append(t)
+            d = {"time":time,
+                "n_bar":n_bar_dim}
         else :
             time_dim = np.sort(pd.unique(df["time"]))
             n_bar_dim = []
@@ -116,7 +151,7 @@ class DataCalc:
                 )
             d = {"time":time_dim,
                 "n_bar":n_bar_dim}
-            self.mean_size_serie = pd.DataFrame(d)
+        self.mean_size_serie = pd.DataFrame(d)
     
     def plot_n_bar(self):
         """plot the mean size of all aggregates along time."""
