@@ -168,7 +168,7 @@ def tracer_nb_agregats_temps(etats,temps):
     for n,concentration in zip(tailles,concentrations.T):
         ax_c.step(temps,concentration,where="post",label=f"n={n}")
 
-    ax_c.set_ylabel(r"$C_n(t)$")
+    ax_c.set_ylabel(r"$N_n(t)$")
 
     ax_m.step(temps, taille_moyenne, where="post")
     ax_m.set_xlabel("Temps (s)")
@@ -188,7 +188,7 @@ def tracer_conservation__matiere(etats,temps):
     plt.figure()
     plt.step(temps, nb_monomeres, where="post")
     plt.xlabel("Temps (s)")
-    plt.ylabel(r"Nombre de monomères total")
+    plt.ylabel(r"$N_{tot}$")
     plt.show()
 
 def tracer_nombre_agregat(etats,temps):
@@ -215,15 +215,13 @@ def homogeneisation_des_tbl(tps, etats, pas=pas_glob):
     indices = np.searchsorted(tps, nv_temps, side="right") - 1
     return nv_temps, etats[indices]
 
-def taille_mean(etats,temps):
+def taille_mean(etats,temps,valeur_si_vide=0):
     tailles=np.arange(1,etats.shape[1])
     effectifs=etats[:, 1:]
     nb_monomeres=effectifs@tailles
     nb_agregats=effectifs.sum(axis=1)
-    
-    taille_moyenne=np.divide(nb_monomeres,nb_agregats,out=np.full(len(temps),np.nan),where=nb_agregats>0)
-    taille_moyenne[np.isnan(taille_moyenne)] = 0
-    return taille_moyenne
+
+    return np.divide(nb_monomeres,nb_agregats,out=np.full(len(temps), valeur_si_vide, dtype=float),where=nb_agregats > 0,)
 
 def gillespie_data_conv1(tbl_temps, tbl_etats):
     '''
@@ -252,6 +250,16 @@ def gillespie_data_conv1(tbl_temps, tbl_etats):
     return df
 
 def gillespie_data_conv2(tbl_temps, tbl_etats):
+    '''
+        fonction qui transforme les tableaux de temps parcourus et d'états du système en un dataframe
+        
+        Paramètres :
+            tbl_temps : tableau des temps de la simulation
+            tbl_etats : tableau des états du système à chaque temps
+    
+        Retourne :
+            df : dataframe avec tous les agrégats, leur taille et le temps auquel ils existent
+    '''
     nb_instants, nb_colonnes = tbl_etats.shape
     tailles = np.arange(1, nb_colonnes)
 
@@ -279,121 +287,132 @@ def compute_simulation(X_initial,
     df = gillespie_data_conv2(a, b)
     return df
 
-def statistiques_gillespie(
-    X_initial, k_prime, gamma, j_on, j_off, t_fin,
-    nb_realisations=5, pas=None, nb_aleatoire=None,
-):
-    """Trace et retourne les moyennes et écarts-types entre réalisations."""
-    if nb_realisations < 2:
+def statistiques_gillespie(X_initial,k_prime,gamma,j_on,j_off,t_fin,nb_realisations=5,pas=None,nb_aleatoire=None,tracer=True):
+    """Calcule et trace les moyennes et écarts-types entre réalisations."""
+    if nb_realisations<2:
         raise ValueError("Il faut au moins deux réalisations.")
-    if not np.isfinite(t_fin) or t_fin < 0:
-        raise ValueError("t_fin doit être fini et positif ou nul.")
     if pas is None:
-        pas = t_fin / 1000 if t_fin > 0 else pas_glob
+        pas=t_fin/1000 if t_fin>0 else pas_glob
 
-    rng = np.random.default_rng(nb_aleatoire)
-    tailles = np.arange(1, len(X_initial))
-    trajectoires = []
+    rng=np.random.default_rng(nb_aleatoire)
+    tailles=np.arange(1,len(X_initial))
+    trajectoires=[]
+    tailles_moyennes=[]
 
     for _ in range(nb_realisations):
-        temps_bruts, etats_bruts = simulation_gillespie(
-            X_initial, k_prime, gamma, j_on, j_off, t_fin,
-            nb_aleatoire=rng,
-        )
-        temps, etats = homogeneisation_des_tbl(
-            temps_bruts, etats_bruts, pas=pas,
-        )
-        trajectoires.append(etats[:, 1:])
+        temps_bruts,etats_bruts=simulation_gillespie(X_initial,k_prime,gamma,j_on,j_off,t_fin,nb_aleatoire=rng)
+        temps,etats=homogeneisation_des_tbl(temps_bruts,etats_bruts,pas=pas)
+        trajectoires.append(etats[:,1:])
+        tailles_moyennes.append(taille_mean(etats,temps,valeur_si_vide=np.nan))
 
     # Axes du tableau : réalisation, temps, taille.
-    effectifs = np.stack(trajectoires)
-
-    # Calcul des deux totaux dans chaque réalisation, à chaque instant.
-    populations = {
-        "C_n": effectifs,
-        "nb_agregats": effectifs.sum(axis=2),
-        "masse": effectifs @ tailles,
+    effectifs=np.stack(trajectoires)
+    populations={
+        "N_n":effectifs,
+        "nb_agregats":effectifs.sum(axis=2),
+        "masse":effectifs@tailles,
     }
 
-    stats = {"temps": temps, "tailles": tailles}
-    for nom, valeurs in populations.items():
-        stats[nom] = {
-            "moyenne": valeurs.mean(axis=0),
-            "ecart_type": valeurs.std(axis=0, ddof=1),
+    stats={"temps":temps,"tailles":tailles}
+    for nom,valeurs in populations.items():
+        stats[nom]={
+            "moyenne":valeurs.mean(axis=0),
+            "ecart_type":valeurs.std(axis=0,ddof=1),
         }
 
-    # Histogrammes au début, vers le milieu et à la fin.
-    moyenne = stats["C_n"]["moyenne"]
-    ecart_type = stats["C_n"]["ecart_type"]
-    indices = np.unique([0, (len(temps) - 1) // 2, len(temps) - 1])
+    # Moyenne et écart-type des tailles moyennes entre réalisations.
+    tailles_moyennes=np.stack(tailles_moyennes)
+    nb_valides=np.sum(~np.isnan(tailles_moyennes),axis=0)
+    moyenne_taille=np.full(len(temps),np.nan)
+    ecart_type_taille=np.full(len(temps),np.nan)
+    avec_moyenne=nb_valides>=1
+    avec_ecart_type=nb_valides>=2
 
-    fig_hist, axes = plt.subplots(
-        len(indices), 1, figsize=(10, 2.6 * len(indices)),
-        sharex=True, squeeze=False, layout="constrained",
+    moyenne_taille[avec_moyenne]=np.nanmean(
+        tailles_moyennes[:,avec_moyenne],axis=0,
     )
-    for ax, i in zip(axes[:, 0], indices):
-        ax.bar(tailles, moyenne[i], yerr=ecart_type[i], capsize=2)
+    ecart_type_taille[avec_ecart_type]=np.nanstd(
+        tailles_moyennes[:,avec_ecart_type],axis=0,ddof=1,
+    )
+    stats["taille_moyenne"]={
+        "moyenne":moyenne_taille,
+        "ecart_type":ecart_type_taille,
+    }
+
+    if not tracer:
+        return stats
+
+    # Histogrammes au début, vers le milieu et à la fin.
+    moyenne=stats["N_n"]["moyenne"]
+    ecart_type=stats["N_n"]["ecart_type"]
+    indices=np.unique([0,(len(temps)-1)//2,len(temps)-1])
+
+    fig_hist,axes=plt.subplots(
+        len(indices),1,figsize=(10,2.6*len(indices)),
+        sharex=True,squeeze=False,layout="constrained",
+    )
+    for ax,i in zip(axes[:,0],indices):
+        ax.bar(tailles,moyenne[i],yerr=ecart_type[i],capsize=2)
         ax.set_title(f"t = {temps[i]:.3g} s")
-        ax.set_ylabel(r"$C_n$ moyen")
+        ax.set_ylabel(r"$N_n$ moyen")
         ax.set_ylim(bottom=0)
-    axes[-1, 0].set_xlabel("Taille n")
+    axes[-1,0].set_xlabel("Taille n")
 
-    # Nombre moyen d'agrégats par taille et dispersion entre réalisations.
-    fig_tailles, ax = plt.subplots(figsize=(11, 5), layout="constrained")
+    # Une courbe par taille observée, avec une bande d'écart-type.
+    fig_tailles,ax=plt.subplots(figsize=(11,5),layout="constrained")
 
-    moyenne = stats["C_n"]["moyenne"]
-    ecart_type = stats["C_n"]["ecart_type"]
-
-    for n, courbe, sigma in zip(tailles, moyenne.T, ecart_type.T):
-        if not np.any(courbe > 0):
+    for n,courbe,sigma in zip(tailles,moyenne.T,ecart_type.T):
+        if not np.any(courbe>0):
             continue
 
-        ligne, = ax.step(temps, courbe, where="post", label=f"n = {n}")
+        label=f"n = {n}" if n<=10 else "_nolegend_"
+        ligne,=ax.step(temps,courbe,where="post",label=label)
         ax.fill_between(
-            temps,
-            np.maximum(courbe - sigma, 0),
-            courbe + sigma,
-            step="post",
-            color=ligne.get_color(),
-            alpha=0.15,
-            linewidth=0,
+            temps,np.maximum(courbe-sigma,0),courbe+sigma,
+            step="post",color=ligne.get_color(),alpha=0.15,linewidth=0,
         )
 
     ax.set_xlabel("Temps (s)")
-    ax.set_ylabel("Nombre d’agrégats de taille n")
+    ax.set_ylabel(r"$N_n$")
     ax.set_title("Moyenne ± un écart-type entre réalisations")
     ax.set_ylim(bottom=0)
 
-    if ax.lines:
+    if ax.get_legend_handles_labels()[0]:
         ax.legend(
             title="Taille de l’agrégat",
             loc="upper left",
-            bbox_to_anchor=(1.02, 1),
-            ncol=1 if len(ax.lines) <= 15 else 2,
+            bbox_to_anchor=(1.02,1),
         )
 
-    # Moyenne et bande d'un écart-type pour les deux totaux.
-    fig_totaux, axes = plt.subplots(
-        2, 1, figsize=(10, 6), sharex=True, layout="constrained",
+    # Nombre total d'agrégats, masse et taille moyenne.
+    fig_totaux,axes=plt.subplots(
+        3,1,figsize=(10,8),sharex=True,layout="constrained",
     )
-    for ax, nom, label in zip(
+    for ax,nom,label,borne_basse in zip(
         axes,
-        ("nb_agregats", "masse"),
-        ("Nombre total d’agrégats", "Monomères libres ou liés"),
+        ("nb_agregats","masse","taille_moyenne"),
+        (
+            r"$N_{tot}$",
+            r"Monomères libres ou liés",
+            r"$\bar{n}$",
+        ),
+        (0,0,1),
     ):
-        mu = stats[nom]["moyenne"]
-        sigma = stats[nom]["ecart_type"]
-        ax.step(temps, mu, where="post")
+        mu=stats[nom]["moyenne"]
+        sigma=stats[nom]["ecart_type"]
+
+        ligne,=ax.step(temps,mu,where="post")
         ax.fill_between(
-            temps, np.maximum(mu - sigma, 0), mu + sigma,
-            step="post", alpha=0.2,
+            temps,np.maximum(mu-sigma,borne_basse),mu+sigma,
+            step="post",color=ligne.get_color(),alpha=0.2,
         )
         ax.set_ylabel(label)
+
     axes[-1].set_xlabel("Temps (s)")
 
-    stats["figures"] = {
-        "histogrammes": fig_hist,
-        "par_taille": fig_tailles,
-        "totaux": fig_totaux,
+    stats["figures"]={
+        "histogrammes":fig_hist,
+        "par_taille":fig_tailles,
+        "totaux":fig_totaux,
     }
     return stats
