@@ -197,6 +197,10 @@ def gillespie_data_conv1(tbl_temps, tbl_etats):
     d = {"time":time,
         "aggregate_size":sizes,
         "count":count}
+    print(d)
+    print(len(d["time"]))
+    print(len(d["aggregate_size"]))
+    print(len(d["count"]))
     df = pd.DataFrame(d)
     return df
 
