@@ -54,7 +54,7 @@ class EDOSimulator:
         print("initializing cinetic constants ...")
         for i in trange(self.Cn_vector_size) :
             for j in range(self.Cn_vector_size) :
-                sciss_cste_matrix[i,j] = exp(
+                sciss_cste_matrix[i,j] = fus_cste*exp(
                             -self.gamma*(sqrt(i+1) + sqrt(j+1) - sqrt(i+j+2))
                             )
         final_sciss_cste_matrix = np.zeros(
